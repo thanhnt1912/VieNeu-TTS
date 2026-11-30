@@ -109,22 +109,25 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 wav_trimmed = wav[start:end]
 
         if out_path is None:
+            tmp_kwargs = {"prefix": "temp_clone_optimized_", "suffix": ".wav"}
             try:
                 secure_dir = Path.home() / ".cache" / "vieneu" / "tmp"
-            except Exception:
-                secure_dir = Path("./outputs/tmp")
-
-            secure_dir.mkdir(parents=True, exist_ok=True)
-            try:
-                secure_dir.chmod(0o700)
-            except Exception:
-                pass
-
-            fd, out_path = tempfile.mkstemp(
-                prefix="temp_clone_optimized_",
-                suffix=".wav",
-                dir=str(secure_dir)
-            )
+                secure_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    secure_dir.chmod(0o700)
+                except OSError:
+                    pass
+                fd, out_path = tempfile.mkstemp(dir=str(secure_dir), **tmp_kwargs)
+            except (OSError, RuntimeError) as e:
+                # ~/.cache can be unwritable (Windows "[WinError 5] Access is
+                # denied" from folder ACLs or antivirus, read-only home, no home
+                # at all). Fall back to the system temp dir: mkstemp still
+                # creates the file with O_EXCL and mode 0600, so it stays safe.
+                logger.warning(
+                    "Cannot use ~/.cache/vieneu/tmp for the cleaned reference (%s); "
+                    "using the system temp directory instead.", e,
+                )
+                fd, out_path = tempfile.mkstemp(**tmp_kwargs)
             os.close(fd)
             out_path = Path(out_path)
 
@@ -219,6 +222,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         # Static-batching (GPU/PyTorch). Dựng lười ở lần batch đầu; None trên CPU/ONNX.
         self.max_batch_size = max(1, int(max_batch_size))
         self._batch_engine = None
+        # One batch engine per model: a second one would capture, and keep, a
+        # second set of CUDA graphs.
+        self._batch_lock = threading.Lock()
         # Streaming scheduler (GPU/PyTorch): một worker thread + một CUDA graph
         # phục vụ mọi `infer_stream` đang chạy. Dựng lười ở lần stream đầu.
         self.max_streams = max(1, int(max_streams))
@@ -498,9 +504,14 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if self.backend != "pytorch":
             return None
         if self._batch_engine is None:
-            from .v3_turbo_serve import V3TurboBatchEngine
-            self._batch_engine = V3TurboBatchEngine(self.engine)
-            self._batch_engine.babble_retries = self.babble_retries
+            # A server's loader thread (warm-up) and its first request can get
+            # here together; both must end up with the same engine.
+            with self._batch_lock:
+                if self._batch_engine is None:
+                    from .v3_turbo_serve import V3TurboBatchEngine
+                    engine = V3TurboBatchEngine(self.engine)
+                    engine.babble_retries = self.babble_retries
+                    self._batch_engine = engine
         return self._batch_engine
 
     def _fused_available(self) -> bool:
@@ -518,6 +529,10 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         """
         if not self._fused_available():
             return None
+        # The scheduler is captured under _stream_lock: a thread holding
+        # CAPTURE_LOCK must not wait for it.
+        from ._v3_turbo_engine.capture_lock import CAPTURE_LOCK
+        CAPTURE_LOCK.ensure_not_held("infer_stream")
         with self._stream_lock:
             if self._stream_sched is None:
                 from .v3_turbo_serve.stream import V3TurboStreamScheduler
