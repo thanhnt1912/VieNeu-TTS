@@ -9,7 +9,7 @@ if sys.platform == "win32":
         sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 import gradio as gr
-print("⏳ Đang khởi động VieNeu-TTS... Vui lòng chờ...")
+print("⏳ Đang khởi động NTT Voice Studio (NgTrac AI)...")
 import soundfile as sf
 import tempfile
 from vieneu import Vieneu
@@ -220,53 +220,45 @@ def _supports_cloning(backbone_choice: str) -> bool:
     return "v3" in c or c == "vieneu-tts-v2 (gpu)"
 
 def get_model_status_message() -> str:
-    """Reconstruct status message from global state"""
+    """Reconstruct compact status message from global state"""
     global model_loaded, tts, using_lmdeploy, current_backbone, current_codec
     if not model_loaded or tts is None:
-        return "⏳ Chưa tải model."
-    
-    if "v2-Turbo" in (current_backbone or ""):
-        backend_name = "⚡ Turbo (v2)"
+        return "⚪ **Chưa nạp model** — chọn cấu hình và nhấn **Nạp Model** để bắt đầu."
+
+    cb_lower = (current_backbone or "").lower()
+    if "v3-turbo" in cb_lower:
+        backend_name = "v3 Turbo Engine"
+    elif "v3-nano" in cb_lower:
+        backend_name = "v3 Nano (ONNX)"
+    elif "v2-turbo" in cb_lower:
+        backend_name = "Turbo v2"
     elif using_lmdeploy:
-        backend_name = "🚀 LMDeploy (Optimized)"
+        backend_name = "LMDeploy"
     else:
-        backend_name = "📦 Standard"
-    
-    # We don't track the exact device strings perfectly in global state, so we estimate
+        backend_name = "Standard"
+
     try:
         import torch
         has_mps = torch.backends.mps.is_available()
         has_cuda = torch.cuda.is_available()
-    except:
+    except Exception:
         has_mps = has_cuda = False
 
-    device_info = "GPU (CUDA)" if (using_lmdeploy or "CUDA" in (current_backbone or "")) else ("MPS (Metal)" if has_mps else "Auto")
-    
-    if "v2-Turbo" in (current_backbone or ""):
-        codec_device = "GPU/MPS" if (has_cuda or has_mps) else "CPU"
-    elif "ONNX" in (current_codec or ""):
-        codec_device = "CPU"
+    if "v3-nano" in cb_lower:
+        device_info = "CPU"
+    elif has_cuda:
+        device_info = "CUDA GPU"
+    elif has_mps:
+        device_info = "Apple MPS"
     else:
-        codec_device = "GPU/MPS" if (has_cuda or has_mps) else "CPU"
+        device_info = "CPU"
 
-    preencoded_note = ""    
     opt_info = ""
     if using_lmdeploy and hasattr(tts, 'get_optimization_stats'):
         stats = tts.get_optimization_stats()
-        opt_info = (
-            f"\n\n🔧 Tối ưu hóa:"
-            f"\n  • Triton: {'✅' if stats['triton_enabled'] else '❌'}"
-            f"\n  • Max Batch Size (Default): {stats.get('max_batch_size', 'N/A')}"
-            f"\n  • Reference Cache: {stats['cached_references']} voices"
-            f"\n  • Prefix Caching: ❌"
-        )
+        opt_info = f" · Triton: {'Bật' if stats['triton_enabled'] else 'Tắt'} · Cache: {stats['cached_references']} giọng"
 
-    return (
-        f"✅ Model đã tải thành công!\n\n"
-        f"🔧 Backend: {backend_name}\n"
-        f" Parrot: {current_backbone} on {device_info}\n"
-        f"🎵 Codec: {current_codec} on {codec_device}{preencoded_note}{opt_info}"
-    )
+    return f"🟢 **Sẵn sàng** · `{current_backbone}` · Engine `{backend_name}` ({device_info}){opt_info}"
 
 def restore_ui_state():
     """Update UI components based on persistence"""
@@ -314,7 +306,7 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
     slot_no_updates = [gr.update()] * MAX_SPEAKERS
 
     yield (
-        "⏳ Đang tải model với tối ưu hóa... Lưu ý: Quá trình này sẽ tốn thời gian. Vui lòng kiên nhẫn.",
+        "⏳ **Đang nạp model...** Quá trình khởi tạo có thể mất vài chục giây, vui lòng đợi.",
         gr.update(interactive=False), # btn_generate
         gr.update(interactive=False), # btn_generate_conv
         gr.update(interactive=False), # btn_load
@@ -1850,225 +1842,199 @@ EXAMPLES_LIST = [
     ["Hà Nội những ngày vào thu mang một vẻ đẹp trầm mặc và cổ kính đến lạ thường.", "Bình (nam miền Bắc)"],
 ]
 
-with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo:
+with gr.Blocks(theme=theme, css=css, title="NTT Voice Studio — NgTrac AI", head=head_html) as demo:
     # Session ID for cancellation tracking
     session_id_state = gr.State("")
 
-    with gr.Column(elem_classes="container"):
+    with gr.Column(elem_classes="studio-shell"):
+        # --- PERSONALIZED CLEAN MINIMAL HEADER ---
         gr.HTML("""
-<div class="header-box">
-    <h1 class="header-title">
-        <span class="header-icon">🦜</span>
-        <span class="gradient-text">VieNeu-TTS Studio</span>
-    </h1>
-    <div class="model-card-content">
-        <div class="model-card-item">
-            <strong>Models:</strong>
-            <a href="https://huggingface.co/pnnbao-ump/VieNeu-TTS" target="_blank" class="model-card-link">VieNeu-TTS</a>
-            <span>•</span>
-            <a href="https://huggingface.co/pnnbao-ump/VieNeu-TTS-v2" target="_blank" class="model-card-link">VieNeu-TTS-v2</a>
-            <span>•</span>
-            <a href="https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo" target="_blank" class="model-card-link">VieNeu-TTS-v3-Turbo</a>
+<header class="ntt-topbar">
+    <div class="ntt-brand">
+        <div class="ntt-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M4 12v0M8 8v8M12 4v16M16 9v6M20 11v2"/>
+            </svg>
         </div>
-        <div class="model-card-item">
-            <strong>Repository:</strong>
-            <a href="https://github.com/pnnbao97/VieNeu-TTS" target="_blank" class="model-card-link">GitHub</a>
-        </div>
-        <div class="model-card-item">
-            <strong>Tác giả:</strong>
-            <a href="https://www.facebook.com/pnnbao97" target="_blank" class="model-card-link">Phạm Nguyễn Ngọc Bảo</a>
-        </div>
-        <div class="model-card-item">
-            <strong>Discord:</strong>
-            <a href="https://discord.gg/yJt8kzjzWZ" target="_blank" class="model-card-link">Tham gia cộng đồng</a>
+        <div class="ntt-brand-text">
+            <div class="ntt-title-row">
+                <h1 class="ntt-title">NTT Voice Studio</h1>
+                <span class="ntt-badge">NgTrac AI</span>
+            </div>
+            <p class="ntt-subtitle">Hệ thống tổng hợp &amp; nhân bản giọng nói tiếng Việt</p>
         </div>
     </div>
-</div>
+</header>
         """)
-        
-        # --- CONFIGURATION ---
-        with gr.Group():
-            with gr.Row():
-                # --- BACKBONE & CODEC DEFAULT LOGIC ---
-                # "VieNeu-TTS-v3-Turbo" (fp32) is the first entry on both CPU and GPU, so it is
-                # the default everywhere. The int8 Turbo build (CPU only) and v3 Nano (preview)
-                # are opt-in choices listed after it.
-                default_backbone = list(BACKBONE_CONFIGS.keys())[0]
-                
-                # Default parameters based on backbone
-                if "v3" in default_backbone.lower():
-                    default_codec = "VieNeu-Codec"
-                    default_temp = 0.8
-                    default_text = DEFAULT_TEXT_V3
-                elif "Turbo" in default_backbone:
-                    default_codec = "VieNeu-Codec"
-                    default_temp = 0.4
-                    default_text = DEFAULT_TEXT_TURBO
-                elif "(CPU)" in default_backbone:
-                    default_codec = "NeuCodec (ONNX)"
-                    default_temp = 0.7
-                    default_text = DEFAULT_TEXT_GPU
-                else:
-                    default_codec = "NeuCodec (Distill)" if "NeuCodec (Distill)" in CODEC_CONFIGS else list(CODEC_CONFIGS.keys())[0]
-                    default_temp = 0.7
-                    default_text = DEFAULT_TEXT_GPU
 
-                # v3 Turbo batches chunks through the serving engine → default 32.
-                # Must be set at creation: v3 is the default backbone, so the
-                # on_backbone_change handler (which also sets 32) never fires on load.
-                # 16 is safe on 8 GB cards; the slider goes to 64 for bigger GPUs.
-                default_batch_size = 16 if "v3" in default_backbone.lower() else 4
+        # --- COMPACT ENGINE & MODEL BAR ---
+        default_backbone = list(BACKBONE_CONFIGS.keys())[0]
+        if "v3" in default_backbone.lower():
+            default_codec = "VieNeu-Codec"
+            default_temp = 0.8
+            default_text = DEFAULT_TEXT_V3
+        elif "Turbo" in default_backbone:
+            default_codec = "VieNeu-Codec"
+            default_temp = 0.4
+            default_text = DEFAULT_TEXT_TURBO
+        elif "(CPU)" in default_backbone:
+            default_codec = "NeuCodec (ONNX)"
+            default_temp = 0.7
+            default_text = DEFAULT_TEXT_GPU
+        else:
+            default_codec = "NeuCodec (Distill)" if "NeuCodec (Distill)" in CODEC_CONFIGS else list(CODEC_CONFIGS.keys())[0]
+            default_temp = 0.7
+            default_text = DEFAULT_TEXT_GPU
 
+        default_batch_size = 16 if "v3" in default_backbone.lower() else 4
+
+        with gr.Column(elem_classes="engine-card"):
+            with gr.Row(elem_classes="engine-row"):
                 backbone_select = gr.Dropdown(
                     list(BACKBONE_CONFIGS.keys()) + ["Custom Model"],
                     value=default_backbone,
-                    label="🦜 Backbone"
+                    label="Mô hình (Backbone)",
+                    scale=4,
                 )
                 codec_select = gr.Dropdown(
-                    list(CODEC_CONFIGS.keys()), 
-                    value=default_codec, 
-                    label="🎵 Codec",
-                    interactive=False
+                    list(CODEC_CONFIGS.keys()),
+                    value=default_codec,
+                    label="Codec",
+                    interactive=False,
+                    visible=False,
                 )
-                device_choice = gr.Radio(get_available_devices(), value="Auto", label="🖥️ Device")
-            
+                device_choice = gr.Dropdown(
+                    get_available_devices(),
+                    value="Auto",
+                    label="Thiết bị xử lý",
+                    scale=2,
+                    min_width=130,
+                )
+                btn_load = gr.Button(
+                    "Nạp Model",
+                    variant="primary",
+                    scale=1,
+                    min_width=140,
+                    elem_classes="engine-load-btn",
+                )
+
             with gr.Row(visible=False) as custom_model_group:
                 custom_backbone_model_id = gr.Textbox(
-                    label="📦 Custom Model ID",
-                    placeholder="pnnbao-ump/VieNeu-TTS-0.3B-lora-ngoc-huyen",
-                    info="Nhập HuggingFace Repo ID hoặc đường dẫn local",
-                    scale=2
+                    label="Custom Model ID",
+                    placeholder="Nhập HuggingFace Repo ID hoặc đường dẫn local",
+                    scale=2,
                 )
                 custom_backbone_hf_token = gr.Textbox(
-                    label="🔑 HF Token (nếu private)",
-                    placeholder="Để trống nếu repo public",
+                    label="HF Token (nếu repo private)",
+                    placeholder="Để trống nếu public",
                     type="password",
-                    info="Token để truy cập repo private",
-                    scale=1
+                    scale=1,
                 )
                 base_model_choices = [k for k in BACKBONE_CONFIGS.keys() if "turbo" not in k.lower() and k != "Custom Model"]
                 custom_backbone_base_model = gr.Dropdown(
                     base_model_choices,
-                    label="🔗 Base Model (cho LoRA)",
+                    label="Base Model (cho LoRA)",
                     value=base_model_choices[0] if base_model_choices else None,
                     visible=False,
-                    info="Model gốc để merge với LoRA (GPU Only)",
-                    scale=1
+                    scale=1,
                 )
-            
-            with gr.Row():
-                use_lmdeploy_cb = gr.Checkbox(
-                    value=True,
-                    label="🚀 Optimize with LMDeploy (Khuyên dùng cho NVIDIA GPU)",
-                    info="Tick nếu bạn dùng GPU để tăng tốc độ tổng hợp đáng kể.",
-                    visible="v3" not in default_backbone.lower(),  # v3 Turbo (PyTorch) không dùng LMDeploy
-                )
-            
-            
-            gr.Markdown("""
-            💡 **Sử dụng Custom Model:** Chọn "Custom Model" để tải LoRA adapter hoặc bất kỳ model nào được finetune từ **VieNeu-TTS** hoặc **VieNeu-TTS-0.3B**.
-            """)
-            
-            gr.HTML("""
-            <div class="warning-banner">
-                <div class="warning-banner-title">
-                    🦜 Gợi ý tối ưu hiệu năng
-                </div>
-                <div class="warning-banner-grid">
-                    <div class="warning-banner-item">
-                        <strong>🐆 Hệ máy GPU</strong>
-                        <div class="warning-banner-content">
-                            <b>VieNeu-TTS-v3-Turbo</b> — 48kHz, giọng mặc định ổn định, Voice Cloning và hỗ trợ các tag cảm xúc `[cười]` `[hắng giọng]` `[thở dài]` (riêng tag cảm xúc vẫn đang thử nghiệm). Nếu gặp lỗi hãy báo với chúng tôi tại: https://discord.com/invite/yJt8kzjzWZ.
-                        </div>
-                    </div>
-                    <div class="warning-banner-item" style="background: #dcfce7; border-color: #86efac;">
-                        <strong style="color: #15803d;">🐢 Hệ máy CPU</strong>
-                        <div class="warning-banner-content" style="color: #166534;">
-                            Máy <b>CPU</b> dùng bản mặc định <b>VieNeu-TTS-v3-Turbo</b> (ONNX, chất lượng tối đa). Bản <b>VieNeu-TTS-v3-Nano (preview)</b> chạy rất nhanh, dành cho edge device như Android hoặc CPU yếu, nhưng <b>chất lượng kém hơn nhiều</b> so với Turbo (nhất là tiếng Anh, song ngữ) — chỉ dùng khi thực sự cần tốc độ hoặc deploy trên điện thoại. Nano đang trong quá trình thử nghiệm nên còn nhiều thiếu sót.
-                        </div>
-                    </div>
-                </div>
-                <div style="margin-top: 12px; font-size: 0.85rem; color: #92400e; border-top: 1px dashed #fcd34d; padding-top: 8px;">
-                    💡 <b>Mẹo:</b> Nếu máy bạn có GPU mà không thấy các phiên bản GPU hãy xem lại cách cài đặt uv sync --group gpu
-                </div>
-            </div>
-            """)
 
-            gr.Markdown(
-                "🆕 **VieNeu-TTS-v3-Turbo** đã **phát hành chính thức** — "
-                "48kHz, giọng mặc định ổn định, **hỗ trợ Voice Cloning** (tính năng clone chỉ có từ **v3** trở lên; v1/v2 không hỗ trợ).\n\n"
-                "🎭 v3 Turbo **hỗ trợ các tag cảm xúc** `[cười]` `[hắng giọng]` `[thở dài]` "
-                "(chèn trực tiếp vào văn bản) — riêng tính năng này vẫn **đang thử nghiệm**."
+            use_lmdeploy_cb = gr.Checkbox(
+                value=True,
+                label="Tăng tốc với LMDeploy (dành cho model v1/v2 trên NVIDIA GPU)",
+                visible="v3" not in default_backbone.lower(),
             )
 
-            btn_load = gr.Button("🔄 Tải Model", variant="primary")
-            model_status = gr.Markdown("⏳ Chưa tải model.")
-        
-        with gr.Row(elem_classes="container"):
-            # --- INPUT ---
-            with gr.Column(scale=3):
+            model_status = gr.Markdown(
+                "⚪ **Chưa nạp model** — chọn cấu hình và nhấn **Nạp Model** để bắt đầu.",
+                elem_classes="engine-status-bar",
+            )
+
+        # --- MAIN WORKSPACE ---
+        with gr.Row(elem_classes="workspace-row"):
+            # --- LEFT: INPUT TABS ---
+            with gr.Column(scale=7, elem_classes="input-panel"):
                 with gr.Tabs() as main_input_tabs:
                     # --- TAB 1: SINGLE SPEAKER ---
-                    with gr.Tab("🦜 Đọc truyện", id="single_tab") as single_tab:
-                        with gr.Accordion("📄 Tải lên PDF để trích xuất văn bản", open=False):
-                            gr.Markdown(
-                                "Tải lên file PDF, văn bản sẽ được tự động trích xuất và điền vào ô bên dưới. "
-                                "Bạn có thể chỉnh sửa lại trước khi tạo audio."
+                    with gr.Tab("Đọc văn bản", id="single_tab") as single_tab:
+                        text_input = gr.Textbox(
+                            label="Nội dung văn bản",
+                            lines=9,
+                            placeholder="Nhập hoặc dán văn bản cần chuyển thành giọng nói… (hỗ trợ chèn tag cảm xúc [cười], [hắng giọng], [thở dài] trên v3 Turbo)",
+                            elem_classes="prose-editor",
+                        )
+
+                        with gr.Row(elem_classes="action-row"):
+                            voice_select = gr.Dropdown(
+                                choices=[],
+                                value=None,
+                                label="Giọng đọc",
+                                allow_custom_value=True,
+                                scale=3,
                             )
-                            with gr.Row():
+                            btn_generate = gr.Button(
+                                "Tạo giọng nói",
+                                variant="primary",
+                                scale=1,
+                                min_width=160,
+                                interactive=False,
+                            )
+
+                        generation_mode = gr.Radio(
+                            ["Standard (Một lần)"],
+                            value="Standard (Một lần)",
+                            label="Chế độ sinh",
+                            visible=False,
+                        )
+
+                        with gr.Accordion("Trích xuất văn bản từ file PDF", open=False):
+                            with gr.Row(elem_classes="inline-row"):
                                 pdf_upload = gr.File(
-                                    label="📄 Chọn file PDF",
+                                    label="Chọn file PDF",
                                     file_types=[".pdf"],
                                     file_count="single",
                                     type="filepath",
                                     scale=3,
                                 )
-                                btn_extract_pdf = gr.Button("📄 Trích xuất văn bản", variant="secondary", scale=1, min_width=150)
+                                btn_extract_pdf = gr.Button(
+                                    "Trích xuất PDF",
+                                    variant="secondary",
+                                    scale=1,
+                                    min_width=140,
+                                )
                             pdf_status = gr.Markdown(visible=False)
-                        text_input = gr.Textbox(
-                            label="Văn bản",
-                            lines=8,
-                            placeholder="Dán hoặc gõ văn bản cần đọc vào đây…",
-                        )
-                        
-                        voice_select = gr.Dropdown(
-                            choices=[], value=None, label="Giọng mẫu", allow_custom_value=True,
-                            info="Giọng bạn lưu ở tab Voice Cloning cũng nằm trong danh sách này.",
-                        )
-                        generation_mode = gr.Radio(
-                            ["Standard (Một lần)"],
-                            value="Standard (Một lần)",
-                            label="Chế độ sinh"
-                        )
-                        btn_generate = gr.Button("🎵 Bắt đầu", variant="primary", scale=2, interactive=False)
 
                     # --- TAB 2: MULTI-SPEAKER CONVERSATION ---
-                    with gr.Tab("🎭 Hội thoại", id="conv_tab", visible=False) as conv_tab:
+                    with gr.Tab(
+                        "Hội thoại",
+                        id="conv_tab",
+                        visible=("v3" in default_backbone.lower() or default_backbone == "VieNeu-TTS-v2 (GPU)"),
+                    ) as conv_tab:
                         conv_script_input = gr.Textbox(
-                            label="Kịch bản hội thoại",
-                            placeholder="Phương: Chào mọi người, mình là Phương...",
-                            lines=10,
+                            label="Kịch bản hội thoại (Định dạng: Nhân vật: Lời thoại)",
+                            placeholder="Phương: Chào mọi người, hôm nay chúng ta cùng thảo luận dự án mới nhé.\nDũng: Nhất trí, mình đã chuẩn bị sẵn tài liệu rồi.",
+                            lines=9,
                             elem_classes="script-box",
                         )
-                        
-                        with gr.Row():
-                            btn_detect_speakers = gr.Button("🔍 Quét nhân vật", size="sm", variant="secondary")
-                            silence_slider = gr.Slider(minimum=0, maximum=3, value=0.3, step=0.1, label="⏱️ Khoảng lặng (giây)")
 
-                        gr.Markdown("### 🎭 Cấu hình giọng đọc")
-                        gr.Markdown("*Nhấn **Quét nhân vật** để tự động phát hiện và ánh xạ giọng đọc. Tải model trước để có danh sách giọng.*")
+                        with gr.Row(elem_classes="inline-row"):
+                            btn_detect_speakers = gr.Button("Quét nhân vật", size="sm", variant="secondary", scale=1)
+                            silence_slider = gr.Slider(
+                                minimum=0, maximum=3, value=0.3, step=0.1,
+                                label="Khoảng nghỉ giữa các lượt (giây)", scale=2,
+                            )
 
-                        # Pre-build MAX_SPEAKERS speaker slot rows
+                        gr.Markdown("**Phân vai giọng đọc**", elem_classes="field-caption")
+
                         speaker_name_boxes = []
                         speaker_voice_dds  = []
                         speaker_slot_rows  = []
 
                         for _i in range(MAX_SPEAKERS):
-                            # Mặc định cho 3 nhân vật đầu tiên theo yêu cầu
                             _default_name = ""
                             _default_voice = None
                             _row_visible = False
-                            
+
                             if _i == 0:
                                 _default_name = "Phương"
                                 _default_voice = "Ly"
@@ -2081,87 +2047,67 @@ with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo
                                 _default_name = "Hùng"
                                 _default_voice = "Sơn"
                                 _row_visible = True
-                            elif _i < 2:
-                                _default_name = f"Nhân vật {_i+1}"
-                                _row_visible = True
 
                             with gr.Row(visible=_row_visible) as _row:
                                 _name = gr.Textbox(
                                     value=_default_name,
-                                    label="👤 Nhân vật",
+                                    label="Nhân vật",
                                     interactive=False,
                                     scale=1,
-                                    min_width=120
+                                    min_width=120,
                                 )
                                 _dd = gr.Dropdown(
                                     choices=PRESET_VOICES_CACHE,
                                     value=_default_voice,
-                                    label="🎤 Giọng đọc",
+                                    label="Giọng đọc",
                                     interactive=True,
                                     scale=3,
-                                    allow_custom_value=True
+                                    allow_custom_value=True,
                                 )
                             speaker_slot_rows.append(_row)
                             speaker_name_boxes.append(_name)
                             speaker_voice_dds.append(_dd)
-                        
-                        btn_generate_conv = gr.Button("🎭 Bắt đầu hội thoại", variant="primary", interactive=False)
 
-                    # --- TAB 3: SRT → SPEECH (Vietnamese subtitles in, one audio out) ---
-                    with gr.Tab("📝 SRT", id="srt_tab") as srt_tab:
+                        btn_generate_conv = gr.Button("Tạo hội thoại", variant="primary", interactive=False)
+
+                    # --- TAB 3: SRT → SPEECH ---
+                    with gr.Tab("Phụ đề SRT", id="srt_tab") as srt_tab:
                         gr.Markdown(
-                            "Tải lên file **.srt tiếng Việt** (đã có lời và mốc thời gian): mỗi câu được đọc bằng "
-                            "một giọng mẫu và ghép thành **một file audio** theo đúng mốc thời gian. Không dịch, không "
-                            "ghép video — cần các thứ đó thì dùng <a href=\"https://www.vieneu.io/#/download\" target=\"_blank\">app VieNeu</a>. "
-                            "Chỉ hỗ trợ VieNeu v3 (Turbo / Nano)."
+                            "Tải lên file phụ đề **.srt tiếng Việt** để tổng hợp thành một file âm thanh khớp mốc thời gian (hỗ trợ các model v3)."
                         )
-                        srt_file = gr.File(label="📝 File phụ đề .srt", file_types=[".srt"], file_count="single", type="filepath")
-                        srt_voice = gr.Dropdown(choices=[], value=None, label="Giọng mẫu", allow_custom_value=True)
+                        srt_file = gr.File(label="File phụ đề (.srt)", file_types=[".srt"], file_count="single", type="filepath")
                         with gr.Row():
-                            srt_keep_timing = gr.Checkbox(
-                                value=True, label="Giữ đúng mốc thời gian",
-                                info="Chèn khoảng lặng theo phụ đề; câu nào đọc dài hơn khung thì câu sau lùi lại, không đè lên nhau. Bỏ chọn để nối liền các câu.",
-                            )
-                            srt_format = gr.Radio(["wav", "mp3"], value="wav", label="Định dạng xuất")
-                        btn_generate_srt = gr.Button("🎵 Tạo audio từ SRT", variant="primary", interactive=False)
-                        # Shipped sample so the expected .srt format is clear; clicking it
-                        # loads the file into the uploader.
+                            srt_voice = gr.Dropdown(choices=[], value=None, label="Giọng đọc", allow_custom_value=True, scale=2)
+                            srt_format = gr.Radio(["wav", "mp3"], value="wav", label="Định dạng xuất", scale=1)
+                        srt_keep_timing = gr.Checkbox(
+                            value=True,
+                            label="Giữ đúng mốc thời gian phụ đề",
+                            info="Tự động căn khoảng lặng theo timestamp; bỏ chọn nếu muốn nối liền các câu.",
+                        )
+                        btn_generate_srt = gr.Button("Tạo audio từ SRT", variant="primary", interactive=False)
                         _srt_example = os.path.join(os.path.dirname(os.path.dirname(__file__)), "examples", "srt", "sample_vi.srt")
                         gr.Examples(
                             examples=[[_srt_example]],
                             inputs=[srt_file],
-                            label="Ví dụ file .srt (bấm để nạp thử — số thứ tự, mốc thời gian, lời thoại)",
+                            label="File .srt mẫu",
                         )
 
-                    # --- TAB 4: VOICE CLONING (v3 Turbo / Nano, v2 GPU) ---
-                    # Shown whenever the selected backbone can clone (load_model / on_backbone_change
-                    # keep it in sync); the default backbone is v3 Turbo, so it is visible from the start.
-                    with gr.Tab("🎤 Voice Cloning", id="clone_tab", visible=_supports_cloning(default_backbone)) as tab_custom:
-                        # Initial clone-tab state must match the DEFAULT backbone:
-                        # on_backbone_change only fires when the dropdown changes, so a
-                        # v2-GPU default would otherwise keep v3's "no transcript" copy
-                        # and a hidden reference-text box (-> false "missing ref text").
+                    # --- TAB 4: VOICE CLONING ---
+                    with gr.Tab("Nhân bản giọng", id="clone_tab", visible=_supports_cloning(default_backbone)) as tab_custom:
                         _default_is_v2_gpu = (default_backbone == "VieNeu-TTS-v2 (GPU)")
                         clone_info_md = gr.Markdown(
-                            "ℹ️ **Voice Cloning (VieNeu-TTS v2).** Tải lên audio mẫu 3–5 giây "
-                            "và **nhập đúng nội dung** của audio đó (kể cả dấu câu) — v2 cần "
-                            "reference transcript để clone giọng."
+                            "**Nhân bản giọng (v2):** Tải lên audio mẫu 3–5 giây và nhập chính xác nội dung câu nói (bao gồm dấu câu)."
                             if _default_is_v2_gpu else
-                            "ℹ️ **Voice Cloning (VieNeu-TTS v3).** Chỉ cần tải lên audio mẫu "
-                            "3–5 giây; v3 clone trực tiếp từ audio, không cần nhập nội dung."
+                            "**Nhân bản giọng (v3):** Tải lên audio mẫu rõ nét dài 3–5 giây; hệ thống trích xuất trực tiếp đặc trưng giọng nói mà không cần nhập transcript."
                         )
                         with gr.Group(visible=True) as cloning_elements_group:
-                            custom_audio = gr.Audio(label="Audio giọng mẫu (3-5 giây) (.wav)", type="filepath")
+                            custom_audio = gr.Audio(label="Audio giọng mẫu (3–5 giây, .wav)", type="filepath")
                             cloning_warning_msg = gr.Markdown(visible=False, elem_id="cloning-warning")
                             denoise_checkbox = gr.Checkbox(
-                                value=True, label="🔇 Denoise audio mẫu",
-                                info="Khử nhiễu nền + chuẩn hoá audio mẫu trước khi clone (khuyến nghị). Audio dài hơn 8 giây sẽ được cắt ngắn.",
+                                value=True,
+                                label="Khử nhiễu & chuẩn hóa audio mẫu",
+                                info="Lọc tạp âm nền trước khi trích xuất giọng (khuyến nghị bật).",
                             )
-                            # v3 clones from audio only — the reference transcript box AND
-                            # its transcript-bearing example table live in one group that is
-                            # hidden for v3 (toggled by on_backbone_change). gr.Examples keeps
-                            # its own Dataset copy of the columns, so hiding only the textbox
-                            # would leave the transcript column on screen (issue #191).
                             _ref_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "examples", "audio_ref")
                             _ref_examples = [
                                 [os.path.join(_ref_dir, "example.wav"), "Ví dụ 2. Tính trung bình của dãy số."],
@@ -2170,126 +2116,117 @@ with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo
                                 [os.path.join(_ref_dir, "example_4.wav"), "Tết là dịp mọi người háo hức đón chào một năm mới với nhiều hy vọng và mong ước."],
                             ]
                             with gr.Group(visible=_default_is_v2_gpu) as v2_ref_text_group:
-                                custom_text = gr.Textbox(label="Nội dung audio mẫu - vui lòng gõ đúng nội dung của audio mẫu - kể cả dấu câu vì model rất nhạy cảm với dấu câu (.,?!)")
+                                custom_text = gr.Textbox(label="Nội dung audio mẫu (gõ chính xác kể cả dấu câu)")
                                 gr.Examples(
                                     examples=_ref_examples,
                                     inputs=[custom_audio, custom_text],
-                                    label="Ví dụ mẫu để thử nghiệm clone giọng"
+                                    label="Audio mẫu thử nghiệm",
                                 )
-                            # v3: audio-only examples (no transcript column).
                             with gr.Group(visible=not _default_is_v2_gpu) as v3_ref_examples_group:
                                 gr.Examples(
                                     examples=[[row[0]] for row in _ref_examples],
                                     inputs=[custom_audio],
-                                    label="Ví dụ mẫu để thử nghiệm clone giọng (v3 chỉ cần audio)"
+                                    label="Audio mẫu thử nghiệm",
                                 )
 
-                            gr.Markdown("""
-                            **💡 Mẹo nhỏ:** Nếu kết quả Zero-shot Voice Cloning chưa như ý, bạn hãy cân nhắc **Finetune (LoRA)** để đạt chất lượng tốt nhất. 
-                            Hướng dẫn chi tiết có tại file: `finetune/README.md` hoặc xem trên [GitHub](https://github.com/pnnbao97/VieNeu-TTS/tree/main/finetune).
-                            """)
-
                         clone_text_input = gr.Textbox(
-                            label="Văn bản đọc thử bằng giọng vừa clone",
+                            label="Văn bản đọc thử",
                             lines=4,
                             value=DEFAULT_CLONE_TEXT,
+                            elem_classes="prose-editor",
                         )
-                        btn_generate_clone = gr.Button("🎵 Tạo giọng nói", variant="primary", interactive=False)
+                        btn_generate_clone = gr.Button("Tạo giọng nhân bản", variant="primary", interactive=False)
 
-                        with gr.Accordion("💾 Lưu giọng này vào danh sách giọng mẫu", open=True):
+                        with gr.Accordion("Lưu giọng này vào thư viện cá nhân", open=False):
                             gr.Markdown(
-                                "Đặt tên rồi bấm **Lưu giọng**: giọng sẽ có trong danh sách giọng mẫu của "
-                                "**Đọc truyện, Hội thoại, SRT** và được giữ lại cho những lần mở app sau "
-                                "(lưu trong thư mục `~/.vieneu`). Chỉ VieNeu v3 (Turbo / Nano) lưu được."
+                                "Lưu giọng đã nhân bản để tái sử dụng nhanh trong **Đọc văn bản, Hội thoại và Phụ đề SRT** (hỗ trợ hệ model v3)."
                             )
-                            # Inputs on one line, the action button on its own line at its
-                            # natural size: a button stretched to the height of two labelled
-                            # textboxes looks like a slab and throws the row off balance.
                             with gr.Row():
-                                clone_save_name = gr.Textbox(label="Tên giọng", placeholder="VD: Anh Tuấn", scale=2)
-                                clone_save_desc = gr.Textbox(label="Mô tả (tuỳ chọn)", placeholder="nam, trầm, kể chuyện", scale=3)
-                            btn_save_voice = gr.Button("💾 Lưu giọng", variant="secondary", size="sm", scale=0, min_width=160)
+                                clone_save_name = gr.Textbox(label="Tên giọng", placeholder="VD: Giọng Thuyết Minh", scale=2)
+                                clone_save_desc = gr.Textbox(label="Ghi chú (tuỳ chọn)", placeholder="nam, trầm ấm, rõ chữ", scale=3)
+                            btn_save_voice = gr.Button("Lưu giọng", variant="secondary", size="sm", scale=0, min_width=140)
                             clone_save_status = gr.Markdown(visible=False)
-                            # Saved voices: a label-less, container-less dropdown is exactly one
-                            # control tall, so a small delete button lines up with it.
-                            gr.Markdown("**Giọng đã lưu**", elem_classes="field-caption")
+                            gr.Markdown("**Quản lý giọng đã lưu**", elem_classes="field-caption")
                             with gr.Row(elem_classes="inline-row"):
                                 user_voice_dd = gr.Dropdown(choices=[], value=None, show_label=False, container=False, scale=4)
-                                btn_delete_voice = gr.Button("🗑️ Xoá", variant="secondary", size="sm", scale=0, min_width=110)
+                                btn_delete_voice = gr.Button("Xoá giọng", variant="secondary", size="sm", scale=0, min_width=110)
 
-                # Global Generation Settings
-                with gr.Row():
-                    use_batch = gr.Checkbox(
-                        value=True, 
-                        label="⚡ Batch Processing",
-                        info="Gộp nhiều đoạn vào một lần forward. v3 Turbo: cần GPU CUDA (không cần LMDeploy). v1/v2: cần GPU + LMDeploy. Trên CPU/ONNX tuỳ chọn này không có tác dụng."
-                    )
-                    max_batch_size_run = gr.Slider(
-                        minimum=1,
-                        maximum=64,
-                        value=default_batch_size,
-                        step=1,
-                        label="📊 Batch Size (Generation)",
-                        info="Số lượng đoạn văn bản xử lý cùng lúc. Giá trị cao = nhanh hơn nhưng tốn VRAM hơn. Giảm xuống nếu gặp lỗi Out of Memory."
-                    )
-                
-                with gr.Accordion("⚙️ Cài đặt nâng cao (Generation)", open=False):
+                # Unified Collapsible Generation Parameters
+                with gr.Accordion("Tham số sinh âm thanh nâng cao", open=False):
+                    with gr.Row():
+                        use_batch = gr.Checkbox(
+                            value=True,
+                            label="Xử lý theo lô (Batch Processing)",
+                            info="Tăng tốc độ tổng hợp văn bản dài trên GPU CUDA.",
+                        )
+                        max_batch_size_run = gr.Slider(
+                            minimum=1,
+                            maximum=64,
+                            value=default_batch_size,
+                            step=1,
+                            label="Batch Size",
+                            info="Số đoạn xử lý song song (giảm nếu thiếu VRAM).",
+                        )
                     with gr.Row():
                         temperature_slider = gr.Slider(
                             minimum=0.1, maximum=1.5, value=default_temp, step=0.1,
-                            label="🌡️ Temperature", 
-                            info="Độ sáng tạo. Cao = đa dạng cảm xúc hơn nhưng dễ lỗi. Thấp = ổn định hơn."
+                            label="Temperature",
+                            info="Mức biến thiên ngữ điệu (0.7–0.8 cân bằng tự nhiên & ổn định).",
                         )
                         max_chars_chunk_slider = gr.Slider(
                             minimum=128, maximum=512,
                             value=256, step=32,
-                            label="📝 Max Chars per Chunk",
-                            info="Độ dài tối đa mỗi đoạn xử lý (mặc định: 256)."
+                            label="Độ dài đoạn tối đa (ký tự)",
+                            info="Giới hạn ký tự mỗi phân đoạn xử lý (mặc định: 256).",
                         )
-                
-                # synthesize_speech(mode_tab=...): the story tab always reads a preset,
-                # the Voice Cloning tab always clones from the uploaded sample.
+
                 current_mode_state = gr.State("preset_mode")
                 clone_mode_state = gr.State("custom_mode")
-                
-                with gr.Row():
-                    btn_stop = gr.Button("⏹️ Dừng", variant="stop", scale=1, interactive=False)
-            
-            # --- OUTPUT ---
-            with gr.Column(scale=2):
-                audio_output = gr.Audio(
-                    label="Kết quả",
-                    type="filepath",
-                    autoplay=True
-                )
-                with gr.Group():
+
+            # --- RIGHT: STUDIO OUTPUT PANEL ---
+            with gr.Column(scale=5, elem_classes="output-panel"):
+                with gr.Column(elem_classes="output-card"):
+                    gr.Markdown("Kết quả âm thanh", elem_classes="output-header")
+                    audio_output = gr.Audio(
+                        label="Trình phát",
+                        type="filepath",
+                        autoplay=True,
+                    )
+                    with gr.Row(elem_classes="action-row"):
+                        download_btn = gr.DownloadButton(
+                            "Tải xuống file Audio",
+                            variant="primary",
+                            visible=False,
+                            scale=2,
+                            elem_classes="download-btn",
+                        )
+                        btn_stop = gr.Button(
+                            "Dừng xử lý",
+                            variant="stop",
+                            scale=1,
+                            interactive=False,
+                        )
                     status_output = gr.Textbox(
-                        label="Trạng thái", 
+                        label="Trạng thái",
                         elem_classes="status-box",
                         lines=2,
-                        max_lines=10,
-                        show_copy_button=True
+                        max_lines=6,
+                        interactive=False,
+                        show_copy_button=True,
                     )
-                with gr.Group():
                     estimate_output = gr.Textbox(
-                        label="Ước tính thời gian",
+                        label="Tiến độ & Ước tính",
                         elem_classes="estimate-box",
                         lines=2,
                         max_lines=4,
-                        show_copy_button=True
+                        interactive=False,
                     )
-                download_btn = gr.DownloadButton(
-                    "📥 Tải xuống file Audio",
-                    variant="primary",
-                    visible=False,
-                    elem_classes="download-btn"
-                )
-                # Only claim a watermark when the real watermarker (resemble-perth) is importable —
-                # otherwise the SDK silently skips watermarking (issue #191).
-                gr.Markdown(
-                    "<div style='text-align: center; color: #64748b; font-size: 0.8rem;'>🔒 Audio được đóng dấu bản quyền ẩn (Perth Watermarker) để định danh AI.</div>",
-                    visible=_watermark_available(),
-                )
+                    gr.Markdown(
+                        "<div style='text-align: center; font-size: 0.76rem; opacity: 0.75;'>Đã nhúng định danh âm thanh (Perth Watermarker)</div>",
+                        visible=_watermark_available(),
+                    )
+
+        gr.HTML('<div class="ntt-footer">NTT Voice Studio · NgTrac AI</div>')
         
         # ONNX codecs (v2 CPU) cannot clone: hide the tab; v3 / v2 GPU keep it.
         codec_select.change(
@@ -2344,14 +2281,11 @@ with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo
             # Reference-transcript box + info text differ between v2 and v3 clone.
             if is_v2_gpu:
                 clone_info_update = gr.update(value=(
-                    "ℹ️ **Voice Cloning (VieNeu-TTS v2).** Tải lên audio mẫu 3–5 giây "
-                    "và **nhập đúng nội dung** của audio đó (kể cả dấu câu) — v2 cần "
-                    "reference transcript để clone giọng."
+                    "**Nhân bản giọng (v2):** Tải lên audio mẫu 3–5 giây và nhập chính xác nội dung câu nói (bao gồm dấu câu)."
                 ))
             else:
                 clone_info_update = gr.update(value=(
-                    "ℹ️ **Voice Cloning (VieNeu-TTS v3).** Chỉ cần tải lên audio mẫu "
-                    "3–5 giây; v3 clone trực tiếp từ audio, không cần nhập nội dung."
+                    "**Nhân bản giọng (v3):** Tải lên audio mẫu rõ nét dài 3–5 giây; hệ thống trích xuất trực tiếp đặc trưng giọng nói mà không cần nhập transcript."
                 ))
 
             return (

@@ -1,154 +1,269 @@
 import gradio as gr
 
-theme = gr.themes.Soft(
-    primary_hue="indigo",
-    secondary_hue="cyan",
-    neutral_hue="slate",
-    font=[gr.themes.GoogleFont('Inter'), 'ui-sans-serif', 'system-ui'],
+# Clean Minimal Theme — Blue/Slate palette, crisp borders, zero heavy shadows,
+# automatic Light/Dark mode adaptation following browser preferences.
+theme = gr.themes.Base(
+    primary_hue=gr.themes.colors.blue,
+    secondary_hue=gr.themes.colors.slate,
+    neutral_hue=gr.themes.colors.slate,
+    radius_size=gr.themes.sizes.radius_md,
+    spacing_size=gr.themes.sizes.spacing_md,
+    text_size=gr.themes.sizes.text_md,
+    font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "-apple-system", "sans-serif"],
+    font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "SFMono-Regular", "monospace"],
 ).set(
-    button_primary_background_fill="linear-gradient(90deg, #6366f1 0%, #0ea5e9 100%)",
-    button_primary_background_fill_hover="linear-gradient(90deg, #4f46e5 0%, #0284c7 100%)",
+    # Surface & Canvas — Light / Dark
+    body_background_fill="#f8fafc",
+    body_background_fill_dark="#090d16",
+    background_fill_primary="#ffffff",
+    background_fill_primary_dark="#0f172a",
+    background_fill_secondary="#f1f5f9",
+    background_fill_secondary_dark="#1e293b",
+    block_background_fill="#ffffff",
+    block_background_fill_dark="#0f172a",
+    # Crisp 1px borders, no heavy shadows
+    border_color_primary="#e2e8f0",
+    border_color_primary_dark="#1e293b",
+    block_border_width="1px",
+    block_shadow="none",
+    block_shadow_dark="none",
+    input_shadow="none",
+    input_shadow_dark="none",
+    input_background_fill="#ffffff",
+    input_background_fill_dark="#0b1120",
+    input_border_color="#cbd5e1",
+    input_border_color_dark="#334155",
+    input_border_color_focus="#2563eb",
+    input_border_color_focus_dark="#3b82f6",
+    # Typography contrast (WCAG AA)
+    body_text_color="#0f172a",
+    body_text_color_dark="#f1f5f9",
+    body_text_color_subdued="#475569",
+    body_text_color_subdued_dark="#94a3b8",
+    block_label_text_color="#334155",
+    block_label_text_color_dark="#cbd5e1",
+    block_title_text_color="#0f172a",
+    block_title_text_color_dark="#f8fafc",
+    # Primary Buttons — solid studio blue (no gradients)
+    button_primary_background_fill="#2563eb",
+    button_primary_background_fill_hover="#1d4ed8",
+    button_primary_background_fill_dark="#2563eb",
+    button_primary_background_fill_hover_dark="#3b82f6",
+    button_primary_text_color="#ffffff",
+    button_primary_text_color_dark="#ffffff",
+    button_primary_border_color="#2563eb",
+    button_primary_border_color_dark="#2563eb",
+    button_large_radius="8px",
+    button_small_radius="6px",
+    shadow_drop="none",
+    shadow_drop_lg="none",
+    button_primary_shadow="none",
+    button_primary_shadow_hover="none",
+    button_primary_shadow_active="none",
+    button_primary_shadow_dark="none",
+    button_secondary_shadow="none",
+    button_secondary_shadow_dark="none",
 )
 
 css = """
-.container { max-width: 1400px; margin: auto; }
-/* Compact control rows (Voice Cloning → saved voices): caption above, one-line
-   controls vertically centred so a small button sits level with the dropdown. */
-.field-caption { margin: 4px 0 -6px 0; }
-.field-caption p { margin: 0; font-size: 0.85rem; color: var(--block-title-text-color); }
-.inline-row { align-items: center; }
-.header-box {
-    text-align: center;
-    margin-bottom: 25px;
-    padding: 25px;
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    border-radius: 12px;
-    color: white !important;
+/* Layout Container */
+.gradio-container {
+    max-width: 1320px !important;
+    margin: 0 auto !important;
+    padding: 16px 20px 32px 20px !important;
 }
-.header-title {
-    font-size: 2.5rem;
-    font-weight: 800;
-    color: white !important;
+.studio-shell {
+    gap: 16px !important;
 }
-.gradient-text {
-    background: -webkit-linear-gradient(45deg, #60A5FA, #22D3EE);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+
+/* Hide default Gradio footer clutter */
+footer {
+    display: none !important;
 }
-.header-icon {
-    color: white;
-}
-.status-box {
-    font-weight: 500;
-    border: 1px solid rgba(99, 102, 241, 0.1);
-    background: rgba(99, 102, 241, 0.03);
-    border-radius: 8px;
-}
-.status-box textarea {
-    text-align: center;
-    font-family: inherit;
-}
-.estimate-box {
-    font-weight: 500;
-    border: 1px solid rgba(99, 102, 241, 0.1);
-    background: rgba(99, 102, 241, 0.03);
-    border-radius: 8px;
-}
-.estimate-box textarea {
-    text-align: center;
-    font-family: inherit;
-}
-.model-card-content {
+
+/* Top Brand Header — Clean Minimal */
+.ntt-topbar {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 15px;
-    font-size: 0.9rem;
-    text-align: center;
-    color: white !important;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--block-background-fill);
+    border: 1px solid var(--border-color-primary);
+    border-radius: 10px;
 }
-.model-card-item {
+.ntt-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.ntt-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #ffffff;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    color: white !important;
+    flex-shrink: 0;
 }
-.model-card-item strong {
-    color: white !important;
+.ntt-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
-.model-card-item span {
-    color: white !important;
-}
-.model-card-link {
-    color: #60A5FA;
-    text-decoration: none;
-    font-weight: 500;
-    transition: color 0.2s;
-}
-.model-card-link:hover {
-    color: #22D3EE;
-    text-decoration: underline;
-}
-.warning-banner {
-    background-color: #fffbeb;
-    border: 1px solid #fef3c7;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 20px;
-}
-.warning-banner-title {
-    color: #92400e;
-    font-weight: 700;
-    font-size: 1.1rem;
+.ntt-title-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 12px;
 }
-.warning-banner-grid {
-    display: flex;
-    gap: 15px;
-    flex-wrap: wrap;
+.ntt-title {
+    margin: 0 !important;
+    font-size: 1.15rem !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em;
+    line-height: 1.25 !important;
+    color: var(--body-text-color) !important;
 }
-.warning-banner-item {
-    flex: 1;
-    min-width: 240px;
-    background: #fef3c7;
-    padding: 12px;
-    border-radius: 8px;
-    border: 1px solid #fde68a;
+.ntt-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(37, 99, 235, 0.1);
+    color: #2563eb;
+    border: 1px solid rgba(37, 99, 235, 0.22);
+    letter-spacing: 0.01em;
 }
-.warning-banner-item strong {
-    color: #b45309;
-    display: block;
-    margin-bottom: 4px;
-    font-size: 0.95rem;
+.dark .ntt-badge {
+    background: rgba(59, 130, 246, 0.16);
+    color: #60a5fa;
+    border-color: rgba(59, 130, 246, 0.3);
 }
-.warning-banner-content {
-    color: #78350f;
-    font-size: 0.9rem;
-    line-height: 1.5;
+.ntt-subtitle {
+    margin: 0 !important;
+    font-size: 0.82rem;
+    color: var(--body-text-color-subdued);
 }
-.warning-banner-content b {
-    color: #451a03;
-    background: rgba(251, 191, 36, 0.2);
-    padding: 1px 4px;
-    border-radius: 4px;
+
+/* Compact Engine Bar */
+.engine-card {
+    background: var(--block-background-fill);
+    border: 1px solid var(--border-color-primary);
+    border-radius: 10px;
+    padding: 12px 16px !important;
 }
-.script-box textarea {
-    font-family: 'Inter', sans-serif;
-    line-height: 1.6;
+.engine-row {
+    align-items: flex-end !important;
+    gap: 12px !important;
 }
-.speaker-table {
-    margin-top: 10px;
+.engine-load-btn {
+    min-height: 42px !important;
+}
+.engine-status-bar {
+    margin-top: 6px !important;
+    padding: 6px 10px !important;
+    border-radius: 6px;
+    background: var(--background-fill-secondary);
+    border: 1px solid var(--border-color-primary);
+}
+.engine-status-bar p {
+    margin: 0 !important;
+    font-size: 0.84rem !important;
+    line-height: 1.45 !important;
+    color: var(--body-text-color-subdued) !important;
+}
+.engine-status-bar code {
+    font-size: 0.8rem !important;
+    padding: 1px 5px !important;
+    border-radius: 4px !important;
+}
+
+/* Workspace Grid */
+.workspace-row {
+    align-items: flex-start !important;
+    gap: 20px !important;
+}
+.input-panel, .output-panel {
+    gap: 12px !important;
+}
+@media (min-width: 960px) {
+    .output-panel {
+        position: sticky;
+        top: 16px;
+    }
+}
+
+/* Tabs refinement */
+.tabs > .tab-nav {
+    border-bottom: 1px solid var(--border-color-primary) !important;
+    gap: 4px !important;
+}
+.tabs > .tab-nav > button {
+    font-weight: 500 !important;
+    font-size: 0.9rem !important;
+    padding: 8px 14px !important;
+    border-radius: 6px 6px 0 0 !important;
+}
+.tabs > .tab-nav > button.selected {
+    color: #2563eb !important;
+    font-weight: 600 !important;
+}
+.dark .tabs > .tab-nav > button.selected {
+    color: #60a5fa !important;
+}
+
+/* Textareas & Script Editor */
+.prose-editor textarea, .script-box textarea {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif !important;
+    font-size: 0.95rem !important;
+    line-height: 1.65 !important;
+}
+
+/* Output Card & Telemetry */
+.output-card {
+    background: var(--block-background-fill);
+    border: 1px solid var(--border-color-primary);
+    border-radius: 10px;
+    padding: 14px !important;
+}
+.output-header {
+    margin: 0 0 4px 0 !important;
+}
+.output-header p {
+    margin: 0 !important;
+    font-size: 0.92rem !important;
+    font-weight: 600 !important;
+    color: var(--body-text-color) !important;
+}
+.status-box textarea, .estimate-box textarea {
+    font-family: 'JetBrains Mono', ui-monospace, monospace !important;
+    font-size: 0.82rem !important;
+    line-height: 1.5 !important;
+    text-align: left !important;
+}
+
+/* Compact Inline Controls */
+.field-caption { margin: 4px 0 -6px 0; }
+.field-caption p { margin: 0; font-size: 0.84rem; color: var(--block-label-text-color); font-weight: 500; }
+.inline-row { align-items: center !important; gap: 8px !important; }
+.action-row { align-items: center !important; gap: 10px !important; }
+
+/* Minimal Footer */
+.ntt-footer {
+    text-align: center;
+    padding-top: 8px;
+    font-size: 0.78rem;
+    color: var(--body-text-color-subdued);
 }
 """
 
 head_html = """
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦜</text></svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cpath d='M8 16v0M12 11v10M16 7v18M20 12v8M24 15v2' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
 <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+<meta name="color-scheme" content="light dark">
 """
 
 DEFAULT_TEXT_GPU = "Hà Nội, trái tim của Việt Nam, là một thành phố ngàn năm văn hiến với bề dày lịch sử và văn hóa độc đáo. Bước chân trên những con phố cổ kính quanh Hồ Hoàn Kiếm, du khách như được du hành ngược thời gian, chiêm ngưỡng kiến trúc Pháp cổ điển hòa quyện với nét kiến trúc truyền thống Việt Nam. Mỗi con phố trong khu phố cổ mang một tên gọi đặc trưng, phản ánh nghề thủ công truyền thống từng thịnh hành nơi đây như phố Hàng Bạc, Hàng Đào, Hàng Mã. Ẩm thực Hà Nội cũng là một điểm nhấn đặc biệt, từ tô phở nóng hổi buổi sáng, bún chả thơm lừng trưa hè, đến chè Thái ngọt ngào chiều thu. Những món ăn dân dã này đã trở thành biểu tượng của văn hóa ẩm thực Việt, được cả thế giới yêu mến. Người Hà Nội nổi tiếng với tính cách hiền hòa, lịch thiệp nhưng cũng rất cầu toàn trong từng chi tiết nhỏ, từ cách pha trà sen cho đến cách chọn hoa sen tây để thưởng trà."
