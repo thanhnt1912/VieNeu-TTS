@@ -66,14 +66,29 @@ theme = gr.themes.Base(
 )
 
 css = """
-/* Layout Container */
+/* Full-Width Fluid Responsive Layout (Gradio 5 main.app.fillable) */
 .gradio-container {
-    max-width: 1320px !important;
-    margin: 0 auto !important;
-    padding: 16px 20px 32px 20px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+}
+main.app,
+.gradio-container .fillable,
+.gradio-container .contain {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+main.app {
+    padding: 14px clamp(12px, 1.8vw, 28px) 24px !important;
 }
 .studio-shell {
-    gap: 16px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 14px !important;
 }
 
 /* Hide default Gradio footer clutter */
@@ -181,18 +196,51 @@ footer {
     border-radius: 4px !important;
 }
 
-/* Workspace Grid */
+/* Workspace Grid — Full-width fluid columns + Mobile/Tablet breakpoints */
 .workspace-row {
+    width: 100% !important;
     align-items: flex-start !important;
-    gap: 20px !important;
+    gap: clamp(14px, 1.6vw, 24px) !important;
 }
 .input-panel, .output-panel {
     gap: 12px !important;
+    min-width: 0;
 }
-@media (min-width: 960px) {
+@media (min-width: 1024px) {
     .output-panel {
         position: sticky;
         top: 16px;
+    }
+}
+@media (max-width: 1023px) {
+    main.app {
+        padding: 10px 12px 20px !important;
+    }
+    .workspace-row {
+        flex-direction: column !important;
+    }
+    .input-panel, .output-panel {
+        width: 100% !important;
+        min-width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+}
+@media (max-width: 640px) {
+    main.app {
+        padding: 8px 8px 16px !important;
+    }
+    .ntt-topbar {
+        padding: 12px 14px;
+    }
+    .engine-card {
+        padding: 10px 12px !important;
+    }
+    .engine-row, .action-row {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+    .engine-load-btn {
+        width: 100% !important;
     }
 }
 

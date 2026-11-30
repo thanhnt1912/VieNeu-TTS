@@ -1842,7 +1842,7 @@ EXAMPLES_LIST = [
     ["Hà Nội những ngày vào thu mang một vẻ đẹp trầm mặc và cổ kính đến lạ thường.", "Bình (nam miền Bắc)"],
 ]
 
-with gr.Blocks(theme=theme, css=css, title="NTT Voice Studio — NgTrac AI", head=head_html) as demo:
+with gr.Blocks(theme=theme, css=css, title="NTT Voice Studio — NgTrac AI", head=head_html, fill_width=True) as demo:
     # Session ID for cancellation tracking
     session_id_state = gr.State("")
 
@@ -1953,13 +1953,13 @@ with gr.Blocks(theme=theme, css=css, title="NTT Voice Studio — NgTrac AI", hea
         # --- MAIN WORKSPACE ---
         with gr.Row(elem_classes="workspace-row"):
             # --- LEFT: INPUT TABS ---
-            with gr.Column(scale=7, elem_classes="input-panel"):
+            with gr.Column(scale=8, min_width=420, elem_classes="input-panel"):
                 with gr.Tabs() as main_input_tabs:
                     # --- TAB 1: SINGLE SPEAKER ---
                     with gr.Tab("Đọc văn bản", id="single_tab") as single_tab:
                         text_input = gr.Textbox(
                             label="Nội dung văn bản",
-                            lines=9,
+                            lines=12,
                             placeholder="Nhập hoặc dán văn bản cần chuyển thành giọng nói… (hỗ trợ chèn tag cảm xúc [cười], [hắng giọng], [thở dài] trên v3 Turbo)",
                             elem_classes="prose-editor",
                         )
@@ -2013,7 +2013,7 @@ with gr.Blocks(theme=theme, css=css, title="NTT Voice Studio — NgTrac AI", hea
                         conv_script_input = gr.Textbox(
                             label="Kịch bản hội thoại (Định dạng: Nhân vật: Lời thoại)",
                             placeholder="Phương: Chào mọi người, hôm nay chúng ta cùng thảo luận dự án mới nhé.\nDũng: Nhất trí, mình đã chuẩn bị sẵn tài liệu rồi.",
-                            lines=9,
+                            lines=12,
                             elem_classes="script-box",
                         )
 
@@ -2184,7 +2184,7 @@ with gr.Blocks(theme=theme, css=css, title="NTT Voice Studio — NgTrac AI", hea
                 clone_mode_state = gr.State("custom_mode")
 
             # --- RIGHT: STUDIO OUTPUT PANEL ---
-            with gr.Column(scale=5, elem_classes="output-panel"):
+            with gr.Column(scale=4, min_width=340, elem_classes="output-panel"):
                 with gr.Column(elem_classes="output-card"):
                     gr.Markdown("Kết quả âm thanh", elem_classes="output-header")
                     audio_output = gr.Audio(
